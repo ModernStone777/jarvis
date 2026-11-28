@@ -75,10 +75,11 @@ var nb = P.map(function () { return []; }); E.forEach(function (e) { if (A[e[0]]
 var sperr = {}; for (var ak in K.auge) sperr[ak] = 1; for (var lk in K.lippe) sperr[lk] = 1;
 // Leiterbahnen: von der Stirnmitte und den Schläfen aus über das Gesicht
 var BAHN = [];
-if (hatG) for (var bi = 0; bi < 26; bi++) {
-  var kand = []; for (var ci = 0; ci < 468; ci++) { var cp = P[ci]; if (bi < 14 ? (cp[1] > .42 && Math.abs(cp[0]) < .3) : (Math.abs(cp[0]) > .38 && cp[1] > -.2 && cp[1] < .4)) kand.push(ci); }
-  if (!kand.length) continue; var cur = kand[Math.floor(rnd() * kand.length)], weg = [cur], richt = bi < 14 ? -1 : 0;
-  for (var st = 0; st < 7 + Math.floor(rnd() * 9); st++) { var opt = nb[cur].filter(function (n) { return !sperr[n] && weg.indexOf(n) < 0 && (richt === 0 || (P[n][1] - P[cur][1]) * richt > -.004); });
+function erlaubt(n, stirn) { var q0 = P[n]; return stirn ? q0[1] > .36 : (Math.abs(q0[0]) > .41 && q0[1] > -.45 && q0[1] < .36); }
+if (hatG) for (var bi = 0; bi < 18; bi++) {
+  var stirn = bi < 10, kand = []; for (var ci = 0; ci < 468; ci++) { var cp = P[ci]; if (stirn ? (cp[1] > .4 && cp[1] < .5 && Math.abs(cp[0]) < .3) : (Math.abs(cp[0]) > .44 && cp[1] > -.1 && cp[1] < .3)) kand.push(ci); }
+  if (!kand.length) continue; var cur = kand[Math.floor(rnd() * kand.length)], weg = [cur], richt = stirn ? 1 : -1;
+  for (var st = 0; st < 6 + Math.floor(rnd() * 7); st++) { var opt = nb[cur].filter(function (n) { return !sperr[n] && erlaubt(n, stirn) && weg.indexOf(n) < 0 && (P[n][1] - P[cur][1]) * richt > -.004; });
     if (!opt.length) break; cur = opt[Math.floor(rnd() * opt.length)]; weg.push(cur); }
   if (weg.length > 3) BAHN.push({ w: weg, t: rnd(), v: .25 + rnd() * .35 });
 }
@@ -145,12 +146,18 @@ x.fillStyle = 'rgba(' + c + ',' + tf2.toFixed(3) + ')'; x.fillRect(q[0] - r, q[1
 // Gesicht: massive, blau schimmernde Oberfläche (von hinten nach vorne gezeichnet)
 if (hatG) {
 TO.sort(function (s1, s2) { return (Q[K.tri[s1]][2] + Q[K.tri[s1 + 1]][2] + Q[K.tri[s1 + 2]][2]) - (Q[K.tri[s2]][2] + Q[K.tri[s2 + 1]][2] + Q[K.tri[s2 + 2]][2]); });
-var Lx = -.35, Ly = .5, Lz = .8;
+var Lx = -.35, Ly = .5, Lz = .8, VN = new Float32Array(468 * 3);
+for (var vt = 0; vt < K.tri.length; vt += 3) { var va = Q[K.tri[vt]], vb = Q[K.tri[vt + 1]], vc = Q[K.tri[vt + 2]];
+  var ux0 = vb[5] - va[5], uy0 = vb[6] - va[6], uz0 = vb[2] - va[2], vx0 = vc[5] - va[5], vy0 = vc[6] - va[6], vz0 = vc[2] - va[2];
+  var nx0 = uy0 * vz0 - uz0 * vy0, ny0 = uz0 * vx0 - ux0 * vz0, nz0 = ux0 * vy0 - uy0 * vx0; if (nz0 < 0) { nx0 = -nx0; ny0 = -ny0; nz0 = -nz0; }
+  for (var vk = 0; vk < 3; vk++) { var vi = K.tri[vt + vk] * 3; VN[vi] += nx0; VN[vi + 1] += ny0; VN[vi + 2] += nz0; } }
+var LV = new Float32Array(468), RV = new Float32Array(468);
+for (var vv = 0; vv < 468; vv++) { var nxv = VN[vv * 3], nyv = VN[vv * 3 + 1], nzv = VN[vv * 3 + 2], nlv = Math.sqrt(nxv * nxv + nyv * nyv + nzv * nzv) || 1; LV[vv] = Math.max(0, (nxv * Lx + nyv * Ly + nzv * Lz) / nlv); RV[vv] = 1 - Math.abs(nzv) / nlv; }
 for (var tt = 0; tt < TO.length; tt++) { var ti = TO[tt], ia = K.tri[ti], ib = K.tri[ti + 1], ic = K.tri[ti + 2], ta = Q[ia], tb = Q[ib], tc = Q[ic];
 var kk = Math.min(ta[4], tb[4], tc[4]); if (kk < .3) continue; if (!fertig && (GR[ia] !== GR[ib] || GR[ia] !== GR[ic])) continue;
 var ux = tb[5] - ta[5], uy = tb[6] - ta[6], uz = tb[2] - ta[2], vx = tc[5] - ta[5], vy = tc[6] - ta[6], vz = tc[2] - ta[2];
 var nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx, nl = Math.sqrt(nx * nx + ny * ny + nz * nz) || 1;
-var lam = Math.abs(nx * Lx + ny * Ly + nz * Lz) / nl, spec = Math.pow(lam, 14), rim = 1 - Math.abs(nz) / nl;
+var lam = (LV[ia] + LV[ib] + LV[ic]) / 3, spec = Math.pow(lam, 14), rim = (RV[ia] + RV[ib] + RV[ic]) / 3;
 var R = Math.round(14 + 90 * lam * lam + 150 * spec + 40 * rim), G2 = Math.round(26 + 120 * lam * lam + 130 * spec + 80 * rim), B2 = Math.round(70 + 150 * lam + 35 * spec + 60 * rim);
 x.fillStyle = 'rgba(' + Math.min(255, R) + ',' + Math.min(255, G2) + ',' + Math.min(255, B2) + ',' + (.94 * Math.min(1, (kk - .3) / .5)).toFixed(3) + ')';
 x.strokeStyle = x.fillStyle; x.lineWidth = .7;
@@ -160,13 +167,13 @@ var rast = 0; for (var ri = 0; ri < 5; ri++) { var dt = zeit - START[ri] - DAUER
 // Leiterbahnen im Gesicht (golden-orange, mit Lichtimpulsen)
 x.globalCompositeOperation = 'lighter';
 for (var bj = 0; bj < BAHN.length; bj++) { var B = BAHN[bj], ok = true; for (var bw = 0; bw < B.w.length; bw++) if (Q[B.w[bw]][4] < .95) { ok = false; break; } if (!ok) continue;
-  var gl2 = (.45 + .25 * Math.sin(zeit * 1.3 + bj) + herz * .5 + (denkt ? .3 : 0) + rast) * Math.max(.2, Math.min(1, Q[B.w[0]][2] * 2 + .8));
+  var gl2 = (.4 + .2 * Math.sin(zeit * 1.3 + bj) + herz * .3 + (denkt ? .25 : 0) + rast * .5) * Math.max(.2, Math.min(1, Q[B.w[0]][2] * 2 + .8));
   x.beginPath(); x.moveTo(Q[B.w[0]][0], Q[B.w[0]][1]); for (var bw2 = 1; bw2 < B.w.length; bw2++) x.lineTo(Q[B.w[bw2]][0], Q[B.w[bw2]][1]);
-  x.strokeStyle = 'rgba(255,120,30,' + (gl2 * .35).toFixed(3) + ')'; x.lineWidth = 3.2 * d; x.stroke();
-  x.strokeStyle = 'rgba(255,200,120,' + Math.min(1, gl2).toFixed(3) + ')'; x.lineWidth = 1 * d; x.stroke();
+  x.strokeStyle = 'rgba(255,100,15,' + (gl2 * .22).toFixed(3) + ')'; x.lineWidth = 3 * d; x.stroke();
+  x.strokeStyle = 'rgba(255,150,55,' + Math.min(.85, gl2 * .7).toFixed(3) + ')'; x.lineWidth = .9 * d; x.stroke();
   var en = Q[B.w[B.w.length - 1]]; x.fillStyle = 'rgba(255,220,160,' + Math.min(1, gl2).toFixed(3) + ')'; x.beginPath(); x.arc(en[0], en[1], 1.6 * d, 0, 6.3); x.fill();
   B.t = (B.t + .008 * B.v * (denkt ? 3 : 1)) % 1; var pos = B.t * (B.w.length - 1), pi0 = Math.floor(pos), pf = pos - pi0, P1 = Q[B.w[pi0]], P2 = Q[B.w[Math.min(pi0 + 1, B.w.length - 1)]];
-  var ix = P1[0] + (P2[0] - P1[0]) * pf, iy = P1[1] + (P2[1] - P1[1]) * pf, ig = x.createRadialGradient(ix, iy, 0, ix, iy, 6 * d); ig.addColorStop(0, 'rgba(255,240,200,.95)'); ig.addColorStop(1, 'rgba(255,140,40,0)');
+  var ix = P1[0] + (P2[0] - P1[0]) * pf, iy = P1[1] + (P2[1] - P1[1]) * pf, ig = x.createRadialGradient(ix, iy, 0, ix, iy, 6 * d); ig.addColorStop(0, 'rgba(255,210,150,.8)'); ig.addColorStop(1, 'rgba(255,120,30,0)');
   x.fillStyle = ig; x.beginPath(); x.arc(ix, iy, 6 * d, 0, 6.3); x.fill(); }
 // Gesichtszüge dezent nachgezogen
 var zug = function (liste, breite, farbe, staerke) { liste.forEach(function (l) { x.beginPath(); var ok2 = true;
@@ -180,12 +187,12 @@ zug(K.kontur.lippe, spricht ? 1.8 : 1.2, spricht ? '255,200,130' : '150,190,255'
 var blink = (zeit % 5.3) < .14 ? .1 : 1, an = (hoert || spricht ? 1 : .85) * blink * (.88 + .12 * Math.sin(zeit * 2.4));
 augPoly.forEach(function (ap) { var ok3 = true, mx = 0, my = 0; for (var ai = 0; ai < ap.length; ai++) { var aq = Q[ap[ai]]; if (aq[4] < .95) { ok3 = false; break; } mx += aq[0]; my += aq[1]; } if (!ok3) return;
   mx /= ap.length; my /= ap.length; var bw0 = Math.abs(Q[ap[0]][0] - Q[ap[8]][0]) || 10 * d;
-  var bl0 = x.createRadialGradient(mx, my, 0, mx, my, bw0 * 2.2); bl0.addColorStop(0, 'rgba(200,240,255,' + (.9 * an).toFixed(3) + ')'); bl0.addColorStop(.25, 'rgba(90,170,255,' + (.55 * an).toFixed(3) + ')'); bl0.addColorStop(1, 'rgba(40,90,255,0)');
+  var bl0 = x.createRadialGradient(mx, my, 0, mx, my, bw0 * 2.2); bl0.addColorStop(0, 'rgba(220,248,255,' + an.toFixed(3) + ')'); bl0.addColorStop(.2, 'rgba(100,200,255,' + (.75 * an).toFixed(3) + ')'); bl0.addColorStop(.6, 'rgba(40,110,255,' + (.25 * an).toFixed(3) + ')'); bl0.addColorStop(1, 'rgba(40,90,255,0)');
   x.fillStyle = bl0; x.fillRect(mx - bw0 * 2.4, my - bw0 * 2.4, bw0 * 4.8, bw0 * 4.8);
   x.beginPath(); x.moveTo(Q[ap[0]][0], Q[ap[0]][1]); for (var ai2 = 1; ai2 < ap.length; ai2++) x.lineTo(Q[ap[ai2]][0], Q[ap[ai2]][1]); x.closePath();
   x.fillStyle = 'rgba(235,250,255,' + an.toFixed(3) + ')'; x.fill(); x.strokeStyle = 'rgba(150,220,255,' + an.toFixed(3) + ')'; x.lineWidth = 1.5 * d; x.stroke();
-  var lf = x.createLinearGradient(mx - bw0 * 3, my, mx + bw0 * 3, my); lf.addColorStop(0, 'rgba(120,200,255,0)'); lf.addColorStop(.5, 'rgba(240,252,255,' + (.8 * an).toFixed(3) + ')'); lf.addColorStop(1, 'rgba(120,200,255,0)');
-  x.fillStyle = lf; x.fillRect(mx - bw0 * 3, my - d, bw0 * 6, 2 * d); });
+  var lf = x.createLinearGradient(mx - bw0 * 4, my, mx + bw0 * 4, my); lf.addColorStop(0, 'rgba(120,200,255,0)'); lf.addColorStop(.5, 'rgba(240,252,255,' + (.8 * an).toFixed(3) + ')'); lf.addColorStop(1, 'rgba(120,200,255,0)');
+  x.fillStyle = lf; x.fillRect(mx - bw0 * 4, my - 1.2 * d, bw0 * 8, 2.4 * d); });
 // Leuchtender Kern auf der Stirn (das Gehirn denkt)
 var sq = Q[151]; if (sq && sq[4] > .9) { var kr = sk * (.09 + herz * .03 + (denkt ? .03 : 0)); var kg = x.createRadialGradient(sq[0], sq[1] - sk * .04, 0, sq[0], sq[1] - sk * .04, kr); kg.addColorStop(0, 'rgba(255,245,230,.95)'); kg.addColorStop(.3, 'rgba(140,190,255,.55)'); kg.addColorStop(1, 'rgba(60,110,255,0)'); x.fillStyle = kg; x.beginPath(); x.arc(sq[0], sq[1] - sk * .04, kr, 0, 6.3); x.fill(); }
 x.globalCompositeOperation = 'source-over';
