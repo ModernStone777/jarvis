@@ -83,7 +83,7 @@ details[open].hinweise summary::after{content:' ▴'}
 window.JAPI = 'https://modernstone.app.n8n.cloud/webhook/jarvis-457a508614bca579b28767b1/api';
 window.JCONF = { name: 'JARVIS', besitzer: 'Marcel' };
 </script>
-<script src="kopf.js"></script>
+<script src="kopf.js?v=21"></script>
 <script>
 (function boot() {
 var T = ''; try { T = localStorage.getItem('jarvis_t') || ''; } catch (e) {}
@@ -211,7 +211,7 @@ fetch(API, { method: 'POST', headers: { 'Content-Type': 'application/json' }, bo
 .then(function (r) { if (!/audio/.test(r.headers.get('content-type') || '')) throw 0; return r.arrayBuffer(); })
 .then(function (b) { return new Promise(function (ok, nok) { actx.decodeAudioData(b, ok, nok); }); })
 .then(function (buf) { if (!stimme || stimme.n !== tok) return; try { stimme.quelle && stimme.quelle.stop(); } catch (e) {}
-var q = actx.createBufferSource(), an = actx.createAnalyser(), dd = new Uint8Array(128), laeuft = true; an.fftSize = 256; q.buffer = buf; q.playbackRate.value = .8; if (window.jarvisKlang) jarvisKlang(actx, q, an); else { q.connect(an); an.connect(actx.destination); } stimme.quelle = q;
+var q = actx.createBufferSource(), an = actx.createAnalyser(), dd = new Uint8Array(128), laeuft = true; an.fftSize = 256; var vv = window.jarvisStimme ? jarvisStimme(actx, buf) : { buf: buf, rate: .8 }; q.buffer = vv.buf; q.playbackRate.value = vv.rate; if (window.jarvisKlang) jarvisKlang(actx, q, an); else { q.connect(an); an.connect(actx.destination); } stimme.quelle = q;
 q.onended = function () { laeuft = false; pegel.aus = 0; if (stimme) zustand('hoert', HOER); };
 zustand('spricht', 'Ich spreche …'); q.start();
 (function lauf() { if (!laeuft) return; an.getByteFrequencyData(dd); var s = 0; for (var i = 0; i < dd.length; i++) s += dd[i]; pegel.aus = Math.min(1, s / dd.length / 70); requestAnimationFrame(lauf); })();
@@ -261,7 +261,9 @@ if (!stimme) return;
 s.dc.send(JSON.stringify({ type: 'conversation.item.create', item: { type: 'function_call_output', call_id: m.call_id, output: JSON.stringify(aus) } }));
 s.dc.send(JSON.stringify({ type: 'response.create' }));
 });
-} else if (m.type === 'output_audio_buffer.started') { zustand('spricht', 'Ich spreche …'); }
+} else if ((m.type === 'response.output_text.done' || m.type === 'response.text.done') && m.text) { sprich(m.text); }
+else if (m.type === 'input_audio_buffer.speech_started') { s.n = (s.n || 0) + 1; try { s.quelle && s.quelle.stop(); } catch (e) {} zustand('hoert', 'Ich höre zu …'); }
+else if (m.type === 'output_audio_buffer.started') { zustand('spricht', 'Ich spreche …'); }
 else if (m.type === 'output_audio_buffer.stopped' || m.type === 'input_audio_buffer.speech_started') { zustand('hoert', 'Ich höre zu …'); }
 }
 function pegelAn(stream, art) {

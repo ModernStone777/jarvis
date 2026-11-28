@@ -294,22 +294,50 @@ x.globalCompositeOperation = 'source-over';
 })(performance.now());
 }
 /* ---------- Stimm-Klang der Entität: tiefer, rauer, mit Raum ---------- */
+/* ---------- Jarvis-Stimme: tiefe Kino-Stimme eines alten Anführers ----------
+   1) Tonhöhe sauber absenken: WSOLA-Zeitraffung + langsamere Wiedergabe (keine Metall-Artefakte)
+   2) Klang: Brust, Kies, kräftige Kompression, Höhen gedämpft, fast kein Hall */
+var JSTIMME = { tonhoehe: .72, tempo: .9 };
+function jarvisStimme(actx, buf) {
+  try {
+    var R = JSTIMME.tonhoehe, s = R / JSTIMME.tempo, sr = buf.sampleRate, n = buf.length, x = new Float32Array(n);
+    for (var c = 0; c < buf.numberOfChannels; c++) { var d = buf.getChannelData(c); for (var i = 0; i < n; i++) x[i] += d[i] / buf.numberOfChannels; }
+    var N = Math.round(sr * .046), Hs = N >> 1, Ha = Hs / s, tol = Math.round(sr * .012), m = Math.floor((n - N - tol * 2) / Ha);
+    if (m < 4) return { buf: buf, rate: R };
+    var outLen = m * Hs + N, y = new Float32Array(outLen), w = new Float32Array(N), wsum = new Float32Array(outLen);
+    for (i = 0; i < N; i++) w[i] = .5 - .5 * Math.cos(2 * Math.PI * i / (N - 1));
+    var prev = 0;
+    for (var k = 0; k < m; k++) {
+      var soll = Math.round(k * Ha) + tol, best = soll;
+      if (k > 0) { var ziel = prev + Hs, bw = -1e9;
+        for (var dlt = -tol; dlt <= tol; dlt += 2) { var p = soll + dlt; if (p < 0 || p + N > n) continue; var cc = 0;
+          for (var j = 0; j < N; j += 4) cc += x[p + j] * (ziel + j < n ? x[ziel + j] : 0);
+          if (cc > bw) { bw = cc; best = p; } } }
+      var o = k * Hs; for (j = 0; j < N; j++) { y[o + j] += x[best + j] * w[j]; wsum[o + j] += w[j]; }
+      prev = best;
+    }
+    for (i = 0; i < outLen; i++) if (wsum[i] > 1e-3) y[i] /= wsum[i];
+    var nb = actx.createBuffer(1, outLen, sr); nb.getChannelData(0).set(y);
+    return { buf: nb, rate: R };
+  } catch (e) { return { buf: buf, rate: JSTIMME.tonhoehe }; }
+}
 function jarvisKlang(actx, quelle, ziel) {
   try {
-    // Alter, weiser Mann: viel Tiefe, rauer Kies, kaum Hall, nichts Metallisches
-    var tief = actx.createBiquadFilter(); tief.type = 'lowshelf'; tief.frequency.value = 160; tief.gain.value = 9;
-    var brust = actx.createBiquadFilter(); brust.type = 'peaking'; brust.frequency.value = 260; brust.Q.value = .8; brust.gain.value = 2.5;
-    var weich = actx.createBiquadFilter(); weich.type = 'highshelf'; weich.frequency.value = 4200; weich.gain.value = -6;
-    var rau = actx.createWaveShaper(), n = 2048, kurve = new Float32Array(n); for (var i = 0; i < n; i++) { var xx = i * 2 / n - 1; kurve[i] = (1 + 14) * xx / (1 + 14 * Math.abs(xx)); } rau.curve = kurve; rau.oversample = '4x';
-    var kies = actx.createBiquadFilter(); kies.type = 'lowpass'; kies.frequency.value = 2600; kies.Q.value = .5;
-    var rauG = actx.createGain(); rauG.gain.value = .34; var klar = actx.createGain(); klar.gain.value = .85;
-    var hall = actx.createConvolver(), len = Math.floor(actx.sampleRate * .45), ir = actx.createBuffer(2, len, actx.sampleRate);
-    for (var c = 0; c < 2; c++) { var dch = ir.getChannelData(c); for (var j = 0; j < len; j++) dch[j] = (Math.random() * 2 - 1) * Math.pow(1 - j / len, 4); } hall.buffer = ir;
-    var hallG = actx.createGain(); hallG.gain.value = .07; var summe = actx.createGain();
-    quelle.connect(tief); tief.connect(brust); brust.connect(weich);
-    weich.connect(klar); weich.connect(rau); rau.connect(kies); kies.connect(rauG);
-    klar.connect(summe); rauG.connect(summe);
-    summe.connect(hall); hall.connect(hallG); hallG.connect(ziel); summe.connect(ziel);
+    var f = function (typ, fr, g, q) { var b = actx.createBiquadFilter(); b.type = typ; b.frequency.value = fr; if (g != null) b.gain.value = g; if (q != null) b.Q.value = q; return b; };
+    var hp = f('highpass', 45, null, .7), boden = f('lowshelf', 130, 6), brust = f('peaking', 320, 2, .9),
+        blech = f('peaking', 3200, -5, 1.1), zisch = f('highshelf', 5500, -9);
+    var rau = actx.createWaveShaper(), n = 2048, kurve = new Float32Array(n); for (var i = 0; i < n; i++) { var xx = i * 2 / n - 1; kurve[i] = Math.tanh(4 * xx) / Math.tanh(4); } rau.curve = kurve; rau.oversample = '4x';
+    var kies = f('lowpass', 1700, null, .5), rauG = actx.createGain(); rauG.gain.value = .2;
+    var klar = actx.createGain(); klar.gain.value = 1;
+    var komp = actx.createDynamicsCompressor(); komp.threshold.value = -26; komp.knee.value = 8; komp.ratio.value = 5; komp.attack.value = .004; komp.release.value = .18;
+    var auf = actx.createGain(); auf.gain.value = 1.5;
+    var raum = actx.createConvolver(), len = Math.floor(actx.sampleRate * .28), ir = actx.createBuffer(2, len, actx.sampleRate);
+    for (var c = 0; c < 2; c++) { var dch = ir.getChannelData(c); for (var j = 0; j < len; j++) dch[j] = (Math.random() * 2 - 1) * Math.pow(1 - j / len, 5); } raum.buffer = ir;
+    var raumG = actx.createGain(); raumG.gain.value = .035;
+    quelle.connect(hp); hp.connect(boden); boden.connect(brust); brust.connect(blech); blech.connect(zisch);
+    zisch.connect(klar); zisch.connect(rau); rau.connect(kies); kies.connect(rauG);
+    klar.connect(komp); rauG.connect(komp); komp.connect(auf);
+    auf.connect(ziel); auf.connect(raum); raum.connect(raumG); raumG.connect(ziel);
     ziel.connect(actx.destination);
   } catch (e) { quelle.connect(ziel); ziel.connect(actx.destination); }
 }
