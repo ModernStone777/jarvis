@@ -276,7 +276,7 @@ zeichne();
 }
 /* ---------- JARVIS-Kopf: echtes Gesicht als Neuronengeflecht, aus dem Universum ----------
 Gesichtsgeometrie: MediaPipe Canonical Face Model (Google, Apache-2.0). Schädel, Hals, Gehirn: berechnet. */
-var GESICHT = 'https://raw.githubusercontent.com/google-ai-edge/mediapipe/v0.10.14/mediapipe/modules/face_geometry/data/canonical_face_model.obj';
+var GESICHT = 'gesicht.obj';
 function objLesen(t) { var v = [], f = []; String(t || '').split('\n').forEach(function (l) { var p = l.trim().split(/\s+/);
 if (p[0] === 'v' && p.length >= 4) v.push(+p[1], +p[2], +p[3]); else if (p[0] === 'f' && p.length >= 4) f.push(parseInt(p[1], 10) - 1, parseInt(p[2], 10) - 1, parseInt(p[3], 10) - 1); });
 return { v: v, f: f }; }
