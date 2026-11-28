@@ -211,7 +211,7 @@ fetch(API, { method: 'POST', headers: { 'Content-Type': 'application/json' }, bo
 .then(function (r) { if (!/audio/.test(r.headers.get('content-type') || '')) throw 0; return r.arrayBuffer(); })
 .then(function (b) { return new Promise(function (ok, nok) { actx.decodeAudioData(b, ok, nok); }); })
 .then(function (buf) { if (!stimme || stimme.n !== tok) return; try { stimme.quelle && stimme.quelle.stop(); } catch (e) {}
-var q = actx.createBufferSource(), an = actx.createAnalyser(), dd = new Uint8Array(128), laeuft = true; an.fftSize = 256; q.buffer = buf; q.connect(an); an.connect(actx.destination); stimme.quelle = q;
+var q = actx.createBufferSource(), an = actx.createAnalyser(), dd = new Uint8Array(128), laeuft = true; an.fftSize = 256; q.buffer = buf; q.playbackRate.value = .86; if (window.jarvisKlang) jarvisKlang(actx, q, an); else { q.connect(an); an.connect(actx.destination); } stimme.quelle = q;
 q.onended = function () { laeuft = false; pegel.aus = 0; if (stimme) zustand('hoert', HOER); };
 zustand('spricht', 'Ich spreche …'); q.start();
 (function lauf() { if (!laeuft) return; an.getByteFrequencyData(dd); var s = 0; for (var i = 0; i < dd.length; i++) s += dd[i]; pegel.aus = Math.min(1, s / dd.length / 70); requestAnimationFrame(lauf); })();
@@ -231,7 +231,7 @@ zustand('denkt', 'Verbinde …');
 api({ aktion: 'stimme', lage: lageSatz(), offen: zaehlen().ab }).then(function (j) {
 if (!j.ok) { zustand('', ''); hinweis(j.fehler || 'Stimme gerade nicht verfügbar.'); return; }
 var pc = new RTCPeerConnection(), s = { pc: pc, start: Date.now() }; stimme = s;
-pc.ontrack = function (e) { $('#ton').srcObject = e.streams[0]; pegelAn(e.streams[0], 'aus'); };
+pc.ontrack = function (e) { var ton = $('#ton'); ton.srcObject = e.streams[0]; pegelAn(e.streams[0], 'aus'); try { tonStart(); if (window.jarvisKlang && actx) { ton.muted = true; jarvisKlang(actx, actx.createMediaStreamSource(e.streams[0]), actx.createGain()); } } catch (x) { ton.muted = false; } };
 var dc = pc.createDataChannel('oai-events'); s.dc = dc;
 dc.onmessage = function (e) { var m; try { m = JSON.parse(e.data); } catch (x) { return; } ereignis(m); };
 return navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } }).then(function (mic) {

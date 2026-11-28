@@ -260,6 +260,14 @@ if (bildA > 0) { x.save(); x.globalAlpha = bildA; x.drawImage(img, X0, Y0, sz, s
 // Lichtblitz beim Erscheinen
 var bl = Math.max(0, 1 - Math.abs(zeit - 1.35) * 3.5); if (bl > 0) { x.globalCompositeOperation = 'lighter'; var fl = x.createRadialGradient(W / 2, H * .45, 0, W / 2, H * .45, sz * .55); fl.addColorStop(0, 'rgba(200,235,255,' + (bl * .7).toFixed(3) + ')'); fl.addColorStop(1, 'rgba(40,120,255,0)'); x.fillStyle = fl; x.fillRect(0, 0, W, H); x.globalCompositeOperation = 'source-over'; }
 if (bildA <= 0) return;
+// Mund: Unterkiefer öffnet sich im Takt der Stimme (Bild in senkrechten Streifen verschoben)
+if (mund > .02 && bildA > .95) { var IW = img.naturalWidth || 1024, IH = img.naturalHeight || 1024, dyMax = mund * .03 * sz, NS = 40, u0 = .34, u1 = .65;
+  for (var si = 0; si < NS; si++) { var ua = u0 + (u1 - u0) * si / NS, ub = u0 + (u1 - u0) * (si + 1) / NS, um = (ua + ub) / 2, tt2 = (um - .492) / .125, pr = Math.max(0, 1 - tt2 * tt2); pr = pr * pr;
+    if (pr <= 0) continue; var y0 = .712 + (1 - pr) * .004, dy = dyMax * pr, qa = P(ua, y0), qb = P(ub, .9);
+    x.fillStyle = 'rgba(4,8,18,' + Math.min(1, pr * 1.4).toFixed(3) + ')'; x.fillRect(qa[0], qa[1] - .5, qb[0] - qa[0] + .6, dy + 1);
+    x.drawImage(img, ua * IW, y0 * IH, (ub - ua) * IW + .6, (.9 - y0) * IH, qa[0], qa[1] + dy, qb[0] - qa[0] + .6, qb[1] - qa[1]); }
+  var mI = P(.492, .714), mIg = x.createRadialGradient(mI[0], mI[1], 0, mI[0], mI[1], sz * .05); mIg.addColorStop(0, 'rgba(70,160,255,' + (mund * .35).toFixed(3) + ')'); mIg.addColorStop(1, 'rgba(70,160,255,0)');
+  x.globalCompositeOperation = 'lighter'; x.fillStyle = mIg; x.fillRect(mI[0] - sz * .06, mI[1] - sz * .02, sz * .12, dyMax + sz * .04); x.globalCompositeOperation = 'source-over'; }
 x.globalCompositeOperation = 'lighter';
 var hell = bildA * ((hoert || spricht) ? 1 : .8) * (.85 + .15 * Math.sin(zeit * 2.3) + herz * .4);
 // 3) Augen glühen (rechts: Ring dreht sich)
@@ -278,12 +286,30 @@ var neu = denkt ? 6 : 2; for (var f = 0; f < neu; f++) if (GOLD.length && Math.r
 for (var fi = FUNK.length - 1; fi >= 0; fi--) { var fk = FUNK[fi]; fk.t += .035; if (fk.t >= 1) { FUNK.splice(fi, 1); continue; } var fq = P(fk.u, fk.v), fa = Math.sin(fk.t * 3.14) * bildA, fr = sz * .012;
   var fg = x.createRadialGradient(fq[0], fq[1], 0, fq[0], fq[1], fr); fg.addColorStop(0, 'rgba(255,225,160,' + fa.toFixed(3) + ')'); fg.addColorStop(1, 'rgba(255,150,40,0)'); x.fillStyle = fg; x.beginPath(); x.arc(fq[0], fq[1], fr, 0, 6.3); x.fill(); }
 // 6) Beim Sprechen: Lippen leuchten im Takt der Stimme
-if (spricht && mund > .02) { var mq = P(JPUNKTE.mund[0], JPUNKTE.mund[1]), mr = sz * (.05 + mund * .03); var mg = x.createRadialGradient(mq[0], mq[1], 0, mq[0], mq[1], mr); mg.addColorStop(0, 'rgba(150,215,255,' + (mund * .55).toFixed(3) + ')'); mg.addColorStop(1, 'rgba(60,140,255,0)'); x.fillStyle = mg; x.save(); x.translate(mq[0], mq[1]); x.scale(1.6, .55); x.translate(-mq[0], -mq[1]); x.beginPath(); x.arc(mq[0], mq[1], mr, 0, 6.3); x.fill(); x.restore(); }
+if (spricht && mund > .02) { var mq = P(JPUNKTE.mund[0], JPUNKTE.mund[1]), mr = sz * (.05 + mund * .03); var mg = x.createRadialGradient(mq[0], mq[1], 0, mq[0], mq[1], mr); mg.addColorStop(0, 'rgba(150,215,255,' + (mund * .2).toFixed(3) + ')'); mg.addColorStop(1, 'rgba(60,140,255,0)'); x.fillStyle = mg; x.save(); x.translate(mq[0], mq[1]); x.scale(1.6, .55); x.translate(-mq[0], -mq[1]); x.beginPath(); x.arc(mq[0], mq[1], mr, 0, 6.3); x.fill(); x.restore(); }
 // 7) Herzschlag-Aura
 var ag = x.createRadialGradient(W / 2, H * .42, sz * .25, W / 2, H * .42, sz * .55); ag.addColorStop(0, 'rgba(40,120,255,0)'); ag.addColorStop(.7, 'rgba(40,120,255,' + ((.05 + herz * .12) * bildA).toFixed(3) + ')'); ag.addColorStop(1, 'rgba(40,120,255,0)');
 x.fillStyle = ag; x.fillRect(0, 0, W, H);
 x.globalCompositeOperation = 'source-over';
 })(performance.now());
+}
+/* ---------- Stimm-Klang der Entität: tiefer, rauer, mit Raum ---------- */
+function jarvisKlang(actx, quelle, ziel) {
+  try {
+    var tief = actx.createBiquadFilter(); tief.type = 'lowshelf'; tief.frequency.value = 190; tief.gain.value = 7;
+    var mitte = actx.createBiquadFilter(); mitte.type = 'peaking'; mitte.frequency.value = 2800; mitte.Q.value = .9; mitte.gain.value = -2.5;
+    var rau = actx.createWaveShaper(), n = 2048, kurve = new Float32Array(n); for (var i = 0; i < n; i++) { var xx = i * 2 / n - 1; kurve[i] = (1 + 9) * xx / (1 + 9 * Math.abs(xx)); } rau.curve = kurve; rau.oversample = '2x';
+    var rauG = actx.createGain(); rauG.gain.value = .24; var klar = actx.createGain(); klar.gain.value = .9;
+    var hall = actx.createConvolver(), len = Math.floor(actx.sampleRate * 1.6), ir = actx.createBuffer(2, len, actx.sampleRate);
+    for (var c = 0; c < 2; c++) { var dch = ir.getChannelData(c); for (var j = 0; j < len; j++) dch[j] = (Math.random() * 2 - 1) * Math.pow(1 - j / len, 3.2); } hall.buffer = ir;
+    var hallG = actx.createGain(); hallG.gain.value = .22; var summe = actx.createGain();
+    // Cyborg: leichte Ringmodulation + metallischer Kamm-Hall
+    var ring = actx.createGain(); ring.gain.value = .78; var osc = actx.createOscillator(); osc.frequency.value = 46; var oscG = actx.createGain(); oscG.gain.value = .22; osc.connect(oscG); oscG.connect(ring.gain); osc.start();
+    var kamm = actx.createDelay(.05); kamm.delayTime.value = .0068; var fb = actx.createGain(); fb.gain.value = .42; var kammG = actx.createGain(); kammG.gain.value = .32;
+    quelle.connect(tief); tief.connect(mitte); mitte.connect(ring); ring.connect(klar); ring.connect(rau); rau.connect(rauG); klar.connect(summe); rauG.connect(summe);
+    ring.connect(kamm); kamm.connect(fb); fb.connect(kamm); kamm.connect(kammG); kammG.connect(summe); summe.connect(hall); hall.connect(hallG); hallG.connect(ziel); summe.connect(ziel);
+    ziel.connect(actx.destination);
+  } catch (e) { quelle.connect(ziel); ziel.connect(actx.destination); }
 }
 /* ---------- Universum im Hintergrund ---------- */
 function all() {
