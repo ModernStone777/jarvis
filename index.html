@@ -211,7 +211,7 @@ fetch(API, { method: 'POST', headers: { 'Content-Type': 'application/json' }, bo
 .then(function (r) { if (!/audio/.test(r.headers.get('content-type') || '')) throw 0; return r.arrayBuffer(); })
 .then(function (b) { return new Promise(function (ok, nok) { actx.decodeAudioData(b, ok, nok); }); })
 .then(function (buf) { if (!stimme || stimme.n !== tok) return; try { stimme.quelle && stimme.quelle.stop(); } catch (e) {}
-var q = actx.createBufferSource(), an = actx.createAnalyser(), dd = new Uint8Array(128), laeuft = true; an.fftSize = 256; q.buffer = buf; q.playbackRate.value = .86; if (window.jarvisKlang) jarvisKlang(actx, q, an); else { q.connect(an); an.connect(actx.destination); } stimme.quelle = q;
+var q = actx.createBufferSource(), an = actx.createAnalyser(), dd = new Uint8Array(128), laeuft = true; an.fftSize = 256; q.buffer = buf; q.playbackRate.value = .8; if (window.jarvisKlang) jarvisKlang(actx, q, an); else { q.connect(an); an.connect(actx.destination); } stimme.quelle = q;
 q.onended = function () { laeuft = false; pegel.aus = 0; if (stimme) zustand('hoert', HOER); };
 zustand('spricht', 'Ich spreche …'); q.start();
 (function lauf() { if (!laeuft) return; an.getByteFrequencyData(dd); var s = 0; for (var i = 0; i < dd.length; i++) s += dd[i]; pegel.aus = Math.min(1, s / dd.length / 70); requestAnimationFrame(lauf); })();

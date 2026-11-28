@@ -296,18 +296,20 @@ x.globalCompositeOperation = 'source-over';
 /* ---------- Stimm-Klang der Entität: tiefer, rauer, mit Raum ---------- */
 function jarvisKlang(actx, quelle, ziel) {
   try {
-    var tief = actx.createBiquadFilter(); tief.type = 'lowshelf'; tief.frequency.value = 190; tief.gain.value = 7;
-    var mitte = actx.createBiquadFilter(); mitte.type = 'peaking'; mitte.frequency.value = 2800; mitte.Q.value = .9; mitte.gain.value = -2.5;
-    var rau = actx.createWaveShaper(), n = 2048, kurve = new Float32Array(n); for (var i = 0; i < n; i++) { var xx = i * 2 / n - 1; kurve[i] = (1 + 9) * xx / (1 + 9 * Math.abs(xx)); } rau.curve = kurve; rau.oversample = '2x';
-    var rauG = actx.createGain(); rauG.gain.value = .24; var klar = actx.createGain(); klar.gain.value = .9;
-    var hall = actx.createConvolver(), len = Math.floor(actx.sampleRate * 1.6), ir = actx.createBuffer(2, len, actx.sampleRate);
-    for (var c = 0; c < 2; c++) { var dch = ir.getChannelData(c); for (var j = 0; j < len; j++) dch[j] = (Math.random() * 2 - 1) * Math.pow(1 - j / len, 3.2); } hall.buffer = ir;
-    var hallG = actx.createGain(); hallG.gain.value = .22; var summe = actx.createGain();
-    // Cyborg: leichte Ringmodulation + metallischer Kamm-Hall
-    var ring = actx.createGain(); ring.gain.value = .78; var osc = actx.createOscillator(); osc.frequency.value = 46; var oscG = actx.createGain(); oscG.gain.value = .22; osc.connect(oscG); oscG.connect(ring.gain); osc.start();
-    var kamm = actx.createDelay(.05); kamm.delayTime.value = .0068; var fb = actx.createGain(); fb.gain.value = .42; var kammG = actx.createGain(); kammG.gain.value = .32;
-    quelle.connect(tief); tief.connect(mitte); mitte.connect(ring); ring.connect(klar); ring.connect(rau); rau.connect(rauG); klar.connect(summe); rauG.connect(summe);
-    ring.connect(kamm); kamm.connect(fb); fb.connect(kamm); kamm.connect(kammG); kammG.connect(summe); summe.connect(hall); hall.connect(hallG); hallG.connect(ziel); summe.connect(ziel);
+    // Alter, weiser Mann: viel Tiefe, rauer Kies, kaum Hall, nichts Metallisches
+    var tief = actx.createBiquadFilter(); tief.type = 'lowshelf'; tief.frequency.value = 160; tief.gain.value = 9;
+    var brust = actx.createBiquadFilter(); brust.type = 'peaking'; brust.frequency.value = 260; brust.Q.value = .8; brust.gain.value = 2.5;
+    var weich = actx.createBiquadFilter(); weich.type = 'highshelf'; weich.frequency.value = 4200; weich.gain.value = -6;
+    var rau = actx.createWaveShaper(), n = 2048, kurve = new Float32Array(n); for (var i = 0; i < n; i++) { var xx = i * 2 / n - 1; kurve[i] = (1 + 14) * xx / (1 + 14 * Math.abs(xx)); } rau.curve = kurve; rau.oversample = '4x';
+    var kies = actx.createBiquadFilter(); kies.type = 'lowpass'; kies.frequency.value = 2600; kies.Q.value = .5;
+    var rauG = actx.createGain(); rauG.gain.value = .34; var klar = actx.createGain(); klar.gain.value = .85;
+    var hall = actx.createConvolver(), len = Math.floor(actx.sampleRate * .45), ir = actx.createBuffer(2, len, actx.sampleRate);
+    for (var c = 0; c < 2; c++) { var dch = ir.getChannelData(c); for (var j = 0; j < len; j++) dch[j] = (Math.random() * 2 - 1) * Math.pow(1 - j / len, 4); } hall.buffer = ir;
+    var hallG = actx.createGain(); hallG.gain.value = .07; var summe = actx.createGain();
+    quelle.connect(tief); tief.connect(brust); brust.connect(weich);
+    weich.connect(klar); weich.connect(rau); rau.connect(kies); kies.connect(rauG);
+    klar.connect(summe); rauG.connect(summe);
+    summe.connect(hall); hall.connect(hallG); hallG.connect(ziel); summe.connect(ziel);
     ziel.connect(actx.destination);
   } catch (e) { quelle.connect(ziel); ziel.connect(actx.destination); }
 }
