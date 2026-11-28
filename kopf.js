@@ -297,7 +297,7 @@ x.globalCompositeOperation = 'source-over';
 /* ---------- Jarvis-Stimme: tiefe Kino-Stimme eines alten Anführers ----------
    1) Tonhöhe sauber absenken: WSOLA-Zeitraffung + langsamere Wiedergabe (keine Metall-Artefakte)
    2) Klang: Brust, Kies, kräftige Kompression, Höhen gedämpft, fast kein Hall */
-var JSTIMME = { tonhoehe: .85, tempo: .92 };
+var JSTIMME = { tonhoehe: .76, tempo: .92 };
 function jarvisStimme(actx, buf) {
   try {
     var R = JSTIMME.tonhoehe, s = R / JSTIMME.tempo, sr = buf.sampleRate, n = buf.length, x = new Float32Array(n);
@@ -325,12 +325,12 @@ function jarvisKlang(actx, quelle, ziel) {
   try {
     var f = function (typ, fr, g, q) { var b = actx.createBiquadFilter(); b.type = typ; b.frequency.value = fr; if (g != null) b.gain.value = g; if (q != null) b.Q.value = q; return b; };
     var hp = f('highpass', 45, null, .7), boden = f('lowshelf', 120, 4), brust = f('peaking', 300, 1.5, .9),
-        biss = f('peaking', 1400, 2.5, 1), blech = f('peaking', 3400, -2.5, 1.2), zisch = f('highshelf', 6500, -6);
+        biss = f('peaking', 1300, 4, .9), blech = f('peaking', 3400, -2.5, 1.2), zisch = f('highshelf', 6500, -6);
     var rau = actx.createWaveShaper(), n = 2048, kurve = new Float32Array(n); for (var i = 0; i < n; i++) { var xx = i * 2 / n - 1; kurve[i] = Math.tanh(4 * xx) / Math.tanh(4); } rau.curve = kurve; rau.oversample = '4x';
     var kies = f('lowpass', 2200, null, .5), rauG = actx.createGain(); rauG.gain.value = .22;
     var klar = actx.createGain(); klar.gain.value = 1;
     var komp = actx.createDynamicsCompressor(); komp.threshold.value = -26; komp.knee.value = 8; komp.ratio.value = 5; komp.attack.value = .004; komp.release.value = .18;
-    var auf = actx.createGain(); auf.gain.value = 1.15;
+    var auf = actx.createGain(); auf.gain.value = 1.0;
     var raum = actx.createConvolver(), len = Math.floor(actx.sampleRate * .28), ir = actx.createBuffer(2, len, actx.sampleRate);
     for (var c = 0; c < 2; c++) { var dch = ir.getChannelData(c); for (var j = 0; j < len; j++) dch[j] = (Math.random() * 2 - 1) * Math.pow(1 - j / len, 5); } raum.buffer = ir;
     var raumG = actx.createGain(); raumG.gain.value = .035;
