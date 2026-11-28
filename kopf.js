@@ -48,7 +48,7 @@ var hatG = gEnde > 400, mY = hatG ? (P[13][1] + P[14][1]) / 2 : 0;
 return { P: P, A: A, E: E, auge: auge, lippe: lippe, tri: hatG ? f : [], kontur: hatG ? KONTUR : null, mundY: mY,
 augen: hatG ? [mitte(KONTUR.auge[0].concat(KONTUR.auge[1])), mitte(KONTUR.auge[2].concat(KONTUR.auge[3]))] : [] };
 }
-function kopf(cv) {
+function kopfNetz(cv) {
 if (!cv || !cv.getContext) return;
 var gz = window.JGESICHT;
 if (gz && gz.indexOf('|') > 0) { var gt = gz.split('|'); kopfStart(cv, { v: gt[0].split(',').map(Number), f: gt[1].split(',').map(function (n) { return +n - 1; }) }); return; }
@@ -210,6 +210,78 @@ for (var sti = Strom.length - 1; sti >= 0; sti--) { var stt = Strom[sti]; stt.t 
 var px2 = stt.x + (ziel[0] - stt.x) * ease(stt.t), py2 = stt.y + (ziel[1] - stt.y) * ease(stt.t);
 x.fillStyle = 'rgba(170,210,255,' + (Math.sin(Math.min(1, stt.t) * 3.14) * .8).toFixed(3) + ')'; x.fillRect(px2 - d, py2 - d, 2 * d, 2 * d);
 if (stt.t >= 1) Strom.splice(sti, 1); }
+x.globalCompositeOperation = 'source-over';
+})(performance.now());
+}
+
+/* ---------- JARVIS als Bild-Entität: eigenes KI-Bild, lebendig gemacht ---------- */
+var JBILD = 'https://modernstone777.github.io/jarvis/jarvis.webp';
+var JPUNKTE = { augeL: [.374, .462], augeR: [.626, .459], mund: [.5, .712], naht: .5 };
+function kopf(cv) {
+if (!cv || !cv.getContext) return;
+var img = new Image(); img.crossOrigin = 'anonymous';
+img.onload = function () { try { bildStart(cv, img); } catch (e) { kopfNetz(cv); } };
+img.onerror = function () { kopfNetz(cv); };
+img.src = JBILD;
+}
+function bildStart(cv, img) {
+var x = cv.getContext('2d'); if (!x) return;
+var d = Math.min(2, window.devicePixelRatio || 1), W, H;
+function groesse() { var r = cv.getBoundingClientRect(); W = cv.width = Math.max(10, r.width * d); H = cv.height = Math.max(10, r.height * d); }
+groesse(); addEventListener('resize', groesse);
+// Punkte aus dem Bild: Farbe + Zielort (für den Aufbau aus dem All) und goldene Leiterbahn-Punkte zum Funkeln
+var N0 = 110, oc = document.createElement('canvas'); oc.width = oc.height = N0; var ox = oc.getContext('2d'); ox.drawImage(img, 0, 0, N0, N0);
+var px = ox.getImageData(0, 0, N0, N0).data, TEIL = [], GOLD = [];
+for (var yy = 0; yy < N0; yy++) for (var xx = 0; xx < N0; xx++) { var o = (yy * N0 + xx) * 4, r = px[o], g = px[o + 1], b = px[o + 2], lum = (r + g + b) / 3;
+  var dx = xx / N0 - .5, dy = yy / N0 - .5, rand = Math.sqrt(dx * dx + dy * dy);
+  if (lum > 28 && rand < .5) { var w = Math.random() * 6.283, rr = .7 + Math.random() * .9; TEIL.push({ tx: xx / N0, ty: yy / N0, sx: .5 + Math.cos(w) * rr, sy: .5 + Math.sin(w) * rr, c: r + ',' + g + ',' + b, v: Math.random() * .5 }); }
+  if (r > 140 && g > 90 && b < 110 && r > b + 50) GOLD.push([xx / N0, yy / N0]); }
+var holder = cv.parentElement, t0 = performance.now(), FUNK = [];
+function ease(t) { return t < 0 ? 0 : t > 1 ? 1 : 1 - Math.pow(1 - t, 3); }
+(function bild(now) {
+if (!cv.isConnected) return;
+requestAnimationFrame(bild);
+if (document.hidden) return;
+var zeit = (now - t0) / 1000, cls = holder.classList, denkt = cls.contains('denkt'), hoert = cls.contains('hoert'), spricht = cls.contains('spricht');
+var pg = window.JPEGEL || { aus: 0 }, mund = Math.min(1, (pg.aus || 0) * 1.5);
+var herz = Math.pow(Math.max(0, Math.sin(zeit * 5.4)), 6) * .35 + Math.pow(Math.max(0, Math.sin(zeit * 5.4 - .9)), 8) * .2;
+var S = Math.min(W, H) * 1.0, atem = 1 + Math.sin(zeit * 1.1) * .006, sz = S * atem, X0 = (W - sz) / 2 + Math.sin(zeit * .4) * d * 2, Y0 = (H - sz) / 2 + Math.sin(zeit * .55) * d * 2;
+function P(u, v) { return [X0 + u * sz, Y0 + v * sz]; }
+x.clearRect(0, 0, W, H);
+var auf = ease((zeit - .2) / 1.3), bildA = ease((zeit - 1.1) / .6);
+// 1) Aufbau: Bildpunkte fliegen aus dem All heran
+if (bildA < 1) { x.globalCompositeOperation = 'lighter'; var ps = Math.max(1.2, sz / N0 * .55);
+  for (var i = 0; i < TEIL.length; i++) { var t = TEIL[i], k = ease((zeit - t.v * .6) / 1.2), u = t.sx + (t.tx - t.sx) * k, v = t.sy + (t.ty - t.sy) * k, q = P(u, v);
+    x.fillStyle = 'rgba(' + t.c + ',' + (Math.min(1, k * 1.4) * (1 - bildA)).toFixed(3) + ')'; x.fillRect(q[0] - ps / 2, q[1] - ps / 2, ps, ps); }
+  x.globalCompositeOperation = 'source-over'; }
+// 2) Das Bild, weich in den Raum auslaufend
+if (bildA > 0) { x.save(); x.globalAlpha = bildA; x.drawImage(img, X0, Y0, sz, sz);
+  x.globalCompositeOperation = 'destination-in'; var mk = x.createRadialGradient(W / 2, H / 2, sz * .3, W / 2, H / 2, sz * .52); mk.addColorStop(0, 'rgba(0,0,0,1)'); mk.addColorStop(1, 'rgba(0,0,0,0)'); x.fillStyle = mk; x.fillRect(0, 0, W, H); x.restore(); }
+// Lichtblitz beim Erscheinen
+var bl = Math.max(0, 1 - Math.abs(zeit - 1.35) * 3.5); if (bl > 0) { x.globalCompositeOperation = 'lighter'; var fl = x.createRadialGradient(W / 2, H * .45, 0, W / 2, H * .45, sz * .55); fl.addColorStop(0, 'rgba(200,235,255,' + (bl * .7).toFixed(3) + ')'); fl.addColorStop(1, 'rgba(40,120,255,0)'); x.fillStyle = fl; x.fillRect(0, 0, W, H); x.globalCompositeOperation = 'source-over'; }
+if (bildA <= 0) return;
+x.globalCompositeOperation = 'lighter';
+var hell = bildA * ((hoert || spricht) ? 1 : .8) * (.85 + .15 * Math.sin(zeit * 2.3) + herz * .4);
+// 3) Augen glühen (rechts: Ring dreht sich)
+[JPUNKTE.augeL, JPUNKTE.augeR].forEach(function (a, n) { var q = P(a[0], a[1]), r0 = sz * (.05 + (spricht ? mund * .015 : 0));
+  var g1 = x.createRadialGradient(q[0], q[1], 0, q[0], q[1], r0 * 2.2); g1.addColorStop(0, 'rgba(210,245,255,' + (.85 * hell).toFixed(3) + ')'); g1.addColorStop(.25, 'rgba(70,180,255,' + (.45 * hell).toFixed(3) + ')'); g1.addColorStop(1, 'rgba(30,90,255,0)');
+  x.fillStyle = g1; x.beginPath(); x.arc(q[0], q[1], r0 * 2.2, 0, 6.3); x.fill();
+  var lf = x.createLinearGradient(q[0] - r0 * 4, q[1], q[0] + r0 * 4, q[1]); lf.addColorStop(0, 'rgba(120,200,255,0)'); lf.addColorStop(.5, 'rgba(235,250,255,' + (.6 * hell).toFixed(3) + ')'); lf.addColorStop(1, 'rgba(120,200,255,0)'); x.fillStyle = lf; x.fillRect(q[0] - r0 * 4, q[1] - d, r0 * 8, 2 * d);
+  if (n === 1) { x.strokeStyle = 'rgba(150,230,255,' + (.7 * hell).toFixed(3) + ')'; x.lineWidth = 1.5 * d; for (var s0 = 0; s0 < 3; s0++) { var st = zeit * (denkt ? 2.4 : .9) + s0 * 2.09; x.beginPath(); x.arc(q[0], q[1], r0 * .62, st, st + .9); x.stroke(); } } });
+// 4) Lichtnaht auf der Stirn: Impuls läuft nach unten
+var nt = (zeit * (denkt ? .9 : .35)) % 1, nq = P(JPUNKTE.naht, nt * .34), ng = x.createRadialGradient(nq[0], nq[1], 0, nq[0], nq[1], sz * .04); ng.addColorStop(0, 'rgba(230,248,255,' + (.9 * bildA).toFixed(3) + ')'); ng.addColorStop(1, 'rgba(80,170,255,0)');
+x.fillStyle = ng; x.beginPath(); x.arc(nq[0], nq[1], sz * .04, 0, 6.3); x.fill();
+var nl = x.createLinearGradient(0, Y0, 0, Y0 + sz * .34); nl.addColorStop(0, 'rgba(120,210,255,0)'); nl.addColorStop(.5, 'rgba(160,225,255,' + ((.18 + herz * .3 + (denkt ? .2 : 0)) * bildA).toFixed(3) + ')'); nl.addColorStop(1, 'rgba(120,210,255,0)');
+x.fillStyle = nl; var nx = P(JPUNKTE.naht, 0)[0]; x.fillRect(nx - 2 * d, Y0, 4 * d, sz * .34);
+// 5) Leiterbahnen funkeln (beim Nachdenken mehr)
+var neu = denkt ? 6 : 2; for (var f = 0; f < neu; f++) if (GOLD.length && Math.random() < .6) { var gp = GOLD[Math.floor(Math.random() * GOLD.length)]; FUNK.push({ u: gp[0], v: gp[1], t: 0 }); }
+for (var fi = FUNK.length - 1; fi >= 0; fi--) { var fk = FUNK[fi]; fk.t += .035; if (fk.t >= 1) { FUNK.splice(fi, 1); continue; } var fq = P(fk.u, fk.v), fa = Math.sin(fk.t * 3.14) * bildA, fr = sz * .012;
+  var fg = x.createRadialGradient(fq[0], fq[1], 0, fq[0], fq[1], fr); fg.addColorStop(0, 'rgba(255,225,160,' + fa.toFixed(3) + ')'); fg.addColorStop(1, 'rgba(255,150,40,0)'); x.fillStyle = fg; x.beginPath(); x.arc(fq[0], fq[1], fr, 0, 6.3); x.fill(); }
+// 6) Beim Sprechen: Lippen leuchten im Takt der Stimme
+if (spricht && mund > .02) { var mq = P(JPUNKTE.mund[0], JPUNKTE.mund[1]), mr = sz * (.05 + mund * .03); var mg = x.createRadialGradient(mq[0], mq[1], 0, mq[0], mq[1], mr); mg.addColorStop(0, 'rgba(150,215,255,' + (mund * .55).toFixed(3) + ')'); mg.addColorStop(1, 'rgba(60,140,255,0)'); x.fillStyle = mg; x.save(); x.translate(mq[0], mq[1]); x.scale(1.6, .55); x.translate(-mq[0], -mq[1]); x.beginPath(); x.arc(mq[0], mq[1], mr, 0, 6.3); x.fill(); x.restore(); }
+// 7) Herzschlag-Aura
+var ag = x.createRadialGradient(W / 2, H * .42, sz * .25, W / 2, H * .42, sz * .55); ag.addColorStop(0, 'rgba(40,120,255,0)'); ag.addColorStop(.7, 'rgba(40,120,255,' + ((.05 + herz * .12) * bildA).toFixed(3) + ')'); ag.addColorStop(1, 'rgba(40,120,255,0)');
+x.fillStyle = ag; x.fillRect(0, 0, W, H);
 x.globalCompositeOperation = 'source-over';
 })(performance.now());
 }
