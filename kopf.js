@@ -261,7 +261,7 @@ if (bildA > 0) { x.save(); x.globalAlpha = bildA; x.drawImage(img, X0, Y0, sz, s
 var bl = Math.max(0, 1 - Math.abs(zeit - 1.35) * 3.5); if (bl > 0) { x.globalCompositeOperation = 'lighter'; var fl = x.createRadialGradient(W / 2, H * .45, 0, W / 2, H * .45, sz * .55); fl.addColorStop(0, 'rgba(200,235,255,' + (bl * .7).toFixed(3) + ')'); fl.addColorStop(1, 'rgba(40,120,255,0)'); x.fillStyle = fl; x.fillRect(0, 0, W, H); x.globalCompositeOperation = 'source-over'; }
 if (bildA <= 0) return;
 // Mund: Unterkiefer öffnet sich im Takt der Stimme (Bild in senkrechten Streifen verschoben)
-if (mund > .02 && bildA > .95) { var IW = img.naturalWidth || 1024, IH = img.naturalHeight || 1024, dyMax = mund * .03 * sz, NS = 40, u0 = .34, u1 = .65;
+if (mund > .02 && bildA > .95) { var IW = img.naturalWidth || 1024, IH = img.naturalHeight || 1024, dyMax = mund * .042 * sz, NS = 40, u0 = .34, u1 = .65;
   for (var si = 0; si < NS; si++) { var ua = u0 + (u1 - u0) * si / NS, ub = u0 + (u1 - u0) * (si + 1) / NS, um = (ua + ub) / 2, tt2 = (um - .492) / .125, pr = Math.max(0, 1 - tt2 * tt2); pr = pr * pr;
     if (pr <= 0) continue; var y0 = .712 + (1 - pr) * .004, dy = dyMax * pr, qa = P(ua, y0), qb = P(ub, .9);
     x.fillStyle = 'rgba(4,8,18,' + Math.min(1, pr * 1.4).toFixed(3) + ')'; x.fillRect(qa[0], qa[1] - .5, qb[0] - qa[0] + .6, dy + 1);
