@@ -81,7 +81,7 @@ details[open].hinweise summary::after{content:' ▴'}
 <audio id="ton" autoplay playsinline></audio>
 <script>
 window.JAPI = 'https://modernstone.app.n8n.cloud/webhook/jarvis-457a508614bca579b28767b1/api';
-window.JCONF = { name: 'JARVIS', besitzer: 'Marcel' };
+window.JCONF = { name: 'JARVIS', besitzer: 'Marcel', version: '24' };
 </script>
 <script src="kopf.js?v=23"></script>
 <script>
@@ -131,7 +131,7 @@ app.innerHTML =
 '<button class="held" id="kopf" aria-label="Mit Jarvis sprechen"><canvas id="kc"></canvas></button>' +
 '<div class="mono zustand" id="zustand">Tippe auf mich, um zu sprechen</div>' +
 '<p class="gruss" id="gruss"></p><p class="lage" id="lage"></p>' +
-'<div class="mono" style="text-align:center;margin:-14px 0 20px">Verbunden mit Brahma · ' + esc((D.kennzahlen && D.kennzahlen.agenten_an) || 0) + ' Agenten aktiv</div>' +
+'<div class="mono" style="text-align:center;margin:-14px 0 20px">Verbunden mit Brahma · ' + esc((D.kennzahlen && D.kennzahlen.agenten_an) || 0) + ' Agenten aktiv · v' + esc(C.version || '') + '</div>' +
 '<div class="titel"><h2>Zur Freigabe</h2><span class="mono" id="z-ab"></span></div><section id="liste"></section>' +
 '<details class="hinweise" id="hi"><summary>Hinweise <span id="z-hi"></span></summary><div id="hliste"></div></details>' +
 '<section class="gespraech" id="gespraech" hidden><div class="titel"><h2>Gespräch</h2></div><div class="verlauf" id="verlauf"></div></section>';
@@ -188,7 +188,7 @@ function frage(t, quelle) {
 if (!t) return Promise.resolve(null);
 blase('ich', t); var w = blase('er tippt', 'Verarbeite …'); zustand('denkt', 'Verarbeite …');
 return api({ aktion: 'chat', text: t, quelle: quelle || 'text' }).then(function (j) {
-w.remove(); zustand(stimme ? 'hoert' : '', stimme ? (stimme.pc ? 'Ich höre zu …' : HOER) : '');
+w.remove(); if (!stimme) zustand('', ''); else if (stimme.pc && stimme.zu) zustand('denkt', 'Einen Moment …'); else zustand('hoert', hoerText());
 if (!j || j.ok === false) { blase('er', (j && j.fehler) || 'Da hat etwas nicht geklappt.'); return j; }
 blase('er', j.text || ''); if (stimme && !stimme.pc) sprich(j.text);
 (j.wartet || []).forEach(function (a) { if (!A.some(function (x) { return String(x.id) === String(a.id); })) A.unshift(a);
@@ -197,81 +197,160 @@ if (j.erledigt) weg(A, j.erledigt);
 zeichne(); return j;
 });
 }
-function schicken() { tonStart(); var t = feld.value.trim(); if (!t) return; feld.value = ''; feld.style.height = ''; frage(t, stimme ? 'stimme' : 'text'); }
+function schicken() { tonStart(); var t = feld.value.trim(); if (!t) return; feld.value = ''; feld.style.height = ''; var live = stimme && stimme.pc; frage(t, stimme ? 'stimme' : 'text').then(function (j) { if (live && stimme === live && j && j.ok !== false && j.text) sprich(j.text); }); }
 $('#senden').onclick = schicken;
 feld.addEventListener('keydown', function (e) { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); schicken(); } });
 feld.addEventListener('input', function () { feld.style.height = ''; feld.style.height = Math.min(130, feld.scrollHeight) + 'px'; });
 /* ---------- Sprachmodus: du diktierst über das Tastatur-Mikro, Jarvis antwortet mit Stimme ---------- */
-var stimme = null, actx = null, sprachGruss = 0, pegel = window.JPEGEL = { ein: 0, aus: 0 }, HOER = 'Sprich über das Mikro deiner Tastatur …';
+var stimme = null, actx = null, sprachGruss = 0, verbindet = false, pegel = window.JPEGEL = { ein: 0, aus: 0 }, HOER = 'Sprich über das Mikro deiner Tastatur …', LIVE = 'Ich höre zu …';
+function hoerText() { return stimme && stimme.pc ? LIVE : HOER; }
 function tonStart() { try { actx = actx || new (window.AudioContext || window.webkitAudioContext)(); if (actx.state !== 'running') actx.resume(); } catch (e) {} }
-function sprich(t) {
-if (!stimme || !t || !actx) return;
-var tok = stimme.n = (stimme.n || 0) + 1;
-fetch(API, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ aktion: 'sprich', text: String(t).slice(0, 800), _t: T }) })
-.then(function (r) { if (!/audio/.test(r.headers.get('content-type') || '')) throw 0; return r.arrayBuffer(); })
-.then(function (b) { return new Promise(function (ok, nok) { actx.decodeAudioData(b, ok, nok); }); })
-.then(function (buf) { if (!stimme || stimme.n !== tok) return; try { stimme.quelle && stimme.quelle.stop(); } catch (e) {}
-var q = actx.createBufferSource(), an = actx.createAnalyser(), dd = new Uint8Array(128), laeuft = true; an.fftSize = 256; var vv = window.jarvisStimme ? jarvisStimme(actx, buf) : { buf: buf, rate: .8 }; q.buffer = vv.buf; q.playbackRate.value = vv.rate; if (window.jarvisKlang) jarvisKlang(actx, q, an); else { q.connect(an); an.connect(actx.destination); } stimme.quelle = q;
-q.onended = function () { laeuft = false; pegel.aus = 0; if (stimme) zustand('hoert', HOER); };
-zustand('spricht', 'Ich spreche …'); q.start();
-(function lauf() { if (!laeuft) return; an.getByteFrequencyData(dd); var s = 0; for (var i = 0; i < dd.length; i++) s += dd[i]; pegel.aus = Math.min(1, s / dd.length / 70); requestAnimationFrame(lauf); })();
-}).catch(function () { if (stimme) zustand('hoert', HOER); });
+/* iPhone: sagt dem Gerät, wofür der Ton gedacht ist (Wiedergabe trotz Stumm-Schalter bzw. Gespräch mit Mikro) */
+function tonArt(a) { try { if (navigator.audioSession) navigator.audioSession.type = a; } catch (e) {} }
+/* Wartet kurz, bis der Ton wirklich läuft (auf dem Handy pausiert er z. B. beim Einschalten des Mikros) */
+function tonBereit() {
+return new Promise(function (ok, nok) { var n = 0;
+(function pruef() {
+if (actx.state === 'running') return ok();
+if (n++ >= 10) return nok(new Error('Ton ist gesperrt – tippe noch einmal auf mich.'));
+try { var p = actx.resume(); if (p && p.catch) p.catch(function () {}); } catch (e) {}
+setTimeout(pruef, 300);
+})(); });
+}
+/* Ohr auf/zu (nur Live-Gespräch): Solange Jarvis nachdenkt oder spricht, ist das Mikro stumm.
+   Sonst würgt ihn jedes Geräusch – und sein eigenes Echo – mitten im Satz ab (Fehler bis 08.12.2026). */
+function ohr(an) { var s = stimme; if (!s || !s.pc) return; s.zu = !an; try { s.mic && s.mic.getAudioTracks().forEach(function (t) { t.enabled = !!an; }); } catch (e) {} if (!an) pegel.ein = 0; }
+function lausche(s) { if (stimme !== s) return; clearTimeout(s.wache); s.spricht = s.laedt = false; pegel.aus = 0; ohr(true); zustand('hoert', hoerText()); }
+function tonHolen(t) {
+return fetch(API, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ aktion: 'sprich', text: String(t).slice(0, 800), _t: T }) })
+.catch(function () { throw new Error('Keine Verbindung.'); })
+.then(function (r) {
+if (/audio/.test(r.headers.get('content-type') || '')) return r.arrayBuffer();
+return r.json().catch(function () { return null; }).then(function (j) { throw new Error((j && j.fehler) || 'Kein Ton erhalten.'); });
+})
+.then(function (b) { return new Promise(function (ok, nok) { actx.decodeAudioData(b, ok, function () { nok(new Error('Ton nicht lesbar.')); }); }); });
+}
+/* Jarvis spricht einen Text. Fehler werden angezeigt statt verschluckt. vorab = schon geladener Ton (Begrüßung). */
+function sprich(t, vorab) {
+var s = stimme; if (!s || !t) return;
+tonStart(); if (!actx) { hinweis('Stimme: Dieses Gerät gibt hier keinen Ton aus.'); return; }
+var tok = s.n = (s.n || 0) + 1, gilt = function () { return stimme === s && s.n === tok; };
+s.laedt = true; ohr(false); clearTimeout(s.wache);
+s.wache = setTimeout(function () { if (gilt()) { s.n++; lausche(s); hinweis('Stimme: Der Ton kam nicht an.'); } }, 25000);
+(vorab || tonHolen(t)).then(function (buf) { if (!gilt()) return; return tonBereit().then(function () {
+if (!gilt()) return;
+try { s.quelle && s.quelle.stop(); } catch (e) {}
+var q = actx.createBufferSource(), an = actx.createAnalyser(), dd = new Uint8Array(128); an.fftSize = 256;
+var vv = window.jarvisStimme ? jarvisStimme(actx, buf) : { buf: buf, rate: .8 }; q.buffer = vv.buf; q.playbackRate.value = vv.rate;
+if (window.jarvisKlang) jarvisKlang(actx, q, an); else { q.connect(an); an.connect(actx.destination); }
+var ende = function () { if (s.quelle !== q) return; s.quelle = null; s.spricht = false; pegel.aus = 0; if (s.n === tok) lausche(s); };
+s.quelle = q; s.laedt = false; s.spricht = true; ohr(false); q.onended = ende;
+clearTimeout(s.wache); s.wache = setTimeout(function () { if (s.quelle === q) { try { q.stop(); } catch (e) {} ende(); } }, (vv.buf.duration / vv.rate + 4) * 1000);
+zustand('spricht', s.pc ? 'Ich spreche … (Tippen unterbricht)' : 'Ich spreche …'); q.start();
+(function lauf() { if (s.quelle !== q) return; an.getByteFrequencyData(dd); var x = 0; for (var i = 0; i < dd.length; i++) x += dd[i]; pegel.aus = Math.min(1, x / dd.length / 70); requestAnimationFrame(lauf); })();
+}); }).catch(function (e) { if (!gilt()) return; lausche(s); hinweis('Stimme: ' + ((e && e.message) || 'Ton konnte nicht abgespielt werden.')); });
 }
 function diktatAn() {
 tonStart();
-if (stimme) { try { stimme.quelle && stimme.quelle.stop(); } catch (e) {} stimme = null; $('#mik').classList.remove('an'); zustand('', ''); pegel.aus = 0; return; }
+if (stimme) { var a = stimme; stimme = null; clearTimeout(a.wache); try { a.quelle && a.quelle.stop(); } catch (e) {} $('#mik').classList.remove('an'); zustand('', ''); pegel.aus = 0; tonArt('auto'); return; }
+tonArt('playback');
 stimme = {}; $('#mik').classList.add('an'); zustand('hoert', HOER); feld.focus();
 if (!sprachGruss) { sprachGruss = 1; sprich('Ich bin da, Marcel. ' + lageSatz()); }
 }
-/* ---------- Stimme (OpenAI Realtime – kostet nur beim Reden) ---------- */
+/* ---------- Stimme (OpenAI Realtime hört zu und versteht – gesprochen wird mit Jarvis' eigener Stimme) ---------- */
 function stimmeAn() {
 tonStart();
-if (stimme) { if (stimme.pc) stimmeAus(); else diktatAn(); return; }
-zustand('denkt', 'Verbinde …');
+var alt = stimme;
+if (alt) {
+if (!alt.pc) { diktatAn(); return; }
+/* Tippen, während Jarvis spricht: er schweigt und hört zu. Tippen beim Zuhören: Gespräch beenden. */
+if (alt.spricht || alt.laedt) { alt.n = (alt.n || 0) + 1; var qa = alt.quelle; alt.quelle = null; try { qa && qa.stop(); } catch (e) {} lausche(alt); return; }
+if (alt.denkt) { hinweis('Einen Moment – ich bin gleich so weit.'); return; }
+stimmeAus(); return;
+}
+if (verbindet) return;
+verbindet = true; zustand('denkt', 'Verbinde …');
 api({ aktion: 'stimme', lage: lageSatz(), offen: zaehlen().ab }).then(function (j) {
+verbindet = false;
 if (!j.ok) { zustand('', ''); hinweis(j.fehler || 'Stimme gerade nicht verfügbar.'); return; }
-var pc = new RTCPeerConnection(), s = { pc: pc, start: Date.now() }; stimme = s;
-pc.ontrack = function (e) { var ton = $('#ton'); ton.srcObject = e.streams[0]; pegelAn(e.streams[0], 'aus'); try { tonStart(); if (window.jarvisKlang && actx) { ton.muted = true; jarvisKlang(actx, actx.createMediaStreamSource(e.streams[0]), actx.createGain()); } } catch (x) { ton.muted = false; } };
+tonArt('play-and-record');
+var pc = new RTCPeerConnection(), s = { pc: pc, start: Date.now(), zu: true }; stimme = s;
+/* Begrüßung schon laden, während die Verbindung aufgebaut wird */
+var text = sprachGruss ? 'Ich bin da.' : 'Ich bin da, Marcel. ' + lageSatz(), gruss = actx ? tonHolen(text) : null; if (gruss) gruss.catch(function () {});
+pc.onconnectionstatechange = function () { if (stimme === s && pc.connectionState === 'failed') { stimmeAus(); hinweis('Die Verbindung zum Gespräch ist abgerissen – tippe mich neu an.'); } };
 var dc = pc.createDataChannel('oai-events'); s.dc = dc;
 dc.onmessage = function (e) { var m; try { m = JSON.parse(e.data); } catch (x) { return; } ereignis(m); };
-return navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } }).then(function (mic) {
-s.mic = mic; pc.addTrack(mic.getTracks()[0]); pegelAn(mic, 'ein'); return pc.createOffer();
+/* ruhigere Sprech-Erkennung: Nebengeräusche filtern, kurze Denkpausen nicht als Satzende werten */
+dc.onopen = function () { try { dc.send(JSON.stringify({ type: 'session.update', session: { type: 'realtime', audio: { input: { noise_reduction: { type: 'far_field' }, turn_detection: { type: 'server_vad', threshold: 0.6, prefix_padding_ms: 300, silence_duration_ms: 700, create_response: true, interrupt_response: true } } } } })); } catch (x) {} };
+return Promise.resolve().then(function () { return navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } }); }).then(function (mic) {
+if (stimme !== s) { mic.getTracks().forEach(function (t) { t.stop(); }); throw new Error('abgebrochen'); }
+s.mic = mic; ohr(false); pc.addTrack(mic.getTracks()[0], mic); pegelAn(mic, 'ein'); return pc.createOffer();
 }).then(function (o) { return pc.setLocalDescription(o).then(function () { return o; }); }).then(function (o) {
 return fetch('https://api.openai.com/v1/realtime/calls', { method: 'POST', body: o.sdp, headers: { Authorization: 'Bearer ' + j.schluessel, 'Content-Type': 'application/sdp' } });
-}).then(function (r) { return r.text(); }).then(function (sdp) { return pc.setRemoteDescription({ type: 'answer', sdp: sdp }); }).then(function () {
-zustand('hoert', 'Ich höre zu …'); $('#mik').classList.add('an');
+}).then(function (r) { if (!r.ok) throw new Error('Gespräch abgelehnt (' + r.status + ')'); return r.text(); }).then(function (sdp) { return pc.setRemoteDescription({ type: 'answer', sdp: sdp }); }).then(function () {
+if (stimme !== s) return;
+$('#mik').classList.add('an');
 s.timer = setTimeout(stimmeAus, (j.max_sekunden || 600) * 1000);
-}).catch(function (e) { stimmeAus(); hinweis('Live-Gespräch nicht möglich – Sprachmodus über die Tastatur.'); diktatAn(); });
+/* Jarvis meldet sich sofort von selbst – erst danach geht das Mikro auf */
+sprachGruss = 1; sprich(text, gruss);
+}).catch(function (e) {
+if (stimme !== s) return;
+stimmeAus();
+var g = e && e.name === 'NotAllowedError' ? 'Mikrofon nicht erlaubt' : e && e.name === 'NotFoundError' ? 'Kein Mikrofon gefunden' : 'Live-Gespräch nicht möglich';
+hinweis(g + ' – Sprachmodus über die Tastatur.'); diktatAn();
 });
+}, function () { verbindet = false; zustand('', ''); });
 }
 function stimmeAus() {
 var s = stimme; if (!s) return; stimme = null;
-try { clearTimeout(s.timer); s.dc && s.dc.close(); s.pc.close(); s.mic && s.mic.getTracks().forEach(function (t) { t.stop(); }); } catch (e) {}
+clearTimeout(s.timer); clearTimeout(s.wache);
+try { s.quelle && s.quelle.stop(); } catch (e) {}
+try { s.dc && s.dc.close(); s.pc.close(); s.mic && s.mic.getTracks().forEach(function (t) { t.stop(); }); } catch (e) {}
 var sek = Math.round((Date.now() - s.start) / 1000);
 if (sek > 3) api({ aktion: 'stimme_ende', sekunden: sek });
-$('#mik').classList.remove('an'); zustand('', ''); pegel.ein = pegel.aus = 0;
+$('#mik').classList.remove('an'); zustand('', ''); pegel.ein = pegel.aus = 0; tonArt('auto');
 }
 function ereignis(m) {
-var s = stimme; if (!s) return;
-if (m.type === 'response.function_call_arguments.done' && m.name === 'jarvis') {
+var s = stimme; if (!s || !s.pc) return;
+var r = s.r || (s.r = { satz: '' });
+if (m.type === 'response.created') {
+/* Antwort auf einen Rest, der noch aufgenommen wurde, während Jarvis schon beschäftigt ist: verwerfen */
+r = s.r = { satz: '', fremd: !!s.zu && !s.erwartet }; s.erwartet = false;
+if (r.fremd) { try { s.dc.send(JSON.stringify({ type: 'response.cancel' })); } catch (e) {} }
+else if (!s.zu) zustand('denkt', 'Einen Moment …');
+}
+else if (r.fremd && /^response\./.test(m.type)) { return; }
+else if (m.type === 'response.function_call_arguments.done' && m.name === 'jarvis') {
 var a = {}; try { a = JSON.parse(m.arguments || '{}'); } catch (e) {}
+r.auftrag = true; s.denkt = true; s.kette = true; ohr(false);
 frage(String(a.auftrag || ''), 'stimme').then(function (j) {
+if (stimme !== s) return;
 var aus = j && j.ok !== false ? { antwort: j.text, wartet_auf_ja: (j.wartet || []).map(function (x) { return x.zusammenfassung; }) } : { fehler: (j && j.fehler) || 'nicht erreichbar' };
-if (!stimme) return;
+s.denkt = false; s.erwartet = true; zustand('denkt', 'Einen Moment …');
+try {
 s.dc.send(JSON.stringify({ type: 'conversation.item.create', item: { type: 'function_call_output', call_id: m.call_id, output: JSON.stringify(aus) } }));
 s.dc.send(JSON.stringify({ type: 'response.create' }));
+} catch (e) { s.erwartet = false; lausche(s); }
 });
-} else if ((m.type === 'response.output_text.done' || m.type === 'response.text.done') && m.text) { sprich(m.text); }
-else if (m.type === 'input_audio_buffer.speech_started') { s.n = (s.n || 0) + 1; try { s.quelle && s.quelle.stop(); } catch (e) {} zustand('hoert', 'Ich höre zu …'); }
-else if (m.type === 'output_audio_buffer.started') { zustand('spricht', 'Ich spreche …'); }
-else if (m.type === 'output_audio_buffer.stopped' || m.type === 'input_audio_buffer.speech_started') { zustand('hoert', 'Ich höre zu …'); }
+}
+else if ((m.type === 'response.output_text.done' || m.type === 'response.text.done') && m.text) { r.satz += (r.satz ? ' ' : '') + m.text; }
+else if (m.type === 'response.done') {
+/* Erst wenn die Antwort vollständig ist, spricht Jarvis sie – und hört so lange nicht zu */
+var st = m.response && m.response.status;
+if (st === 'failed') hinweis('Jarvis: ' + ((((m.response.status_details || {}).error || {}).message) || 'Antwort fehlgeschlagen.'));
+if (r.satz && (!st || st === 'completed')) { if (!s.kette) blase('er', r.satz); s.kette = false; sprich(r.satz); }
+else if (!r.auftrag && !s.denkt && !s.spricht && !s.laedt) lausche(s);
+}
+else if (m.type === 'input_audio_buffer.speech_started') { if (!s.zu) zustand('hoert', 'Ich höre dich …'); }
+else if (m.type === 'input_audio_buffer.speech_stopped') { if (!s.zu) zustand('denkt', 'Einen Moment …'); }
+else if (m.type === 'error') { try { console.warn('Jarvis-Gespräch:', m.error && m.error.message); } catch (e) {} }
 }
 function pegelAn(stream, art) {
 try {
 actx = actx || new (window.AudioContext || window.webkitAudioContext)();
 var an = actx.createAnalyser(); an.fftSize = 256; actx.createMediaStreamSource(stream).connect(an);
-var buf = new Uint8Array(an.frequencyBinCount);
-(function lauf() { if (!stimme) { pegel[art] = 0; return; } an.getByteFrequencyData(buf); var s = 0; for (var i = 0; i < buf.length; i++) s += buf[i]; pegel[art] = Math.min(1, s / buf.length / 70); requestAnimationFrame(lauf); })();
+var buf = new Uint8Array(an.frequencyBinCount), s = stimme;
+(function lauf() { if (stimme !== s) { pegel[art] = 0; return; } an.getByteFrequencyData(buf); var x = 0; for (var i = 0; i < buf.length; i++) x += buf[i]; pegel[art] = s.zu ? 0 : Math.min(1, x / buf.length / 70); requestAnimationFrame(lauf); })();
 } catch (e) {}
 }
 $('#kopf').onclick = stimmeAn; $('#mik').onclick = stimmeAn;
